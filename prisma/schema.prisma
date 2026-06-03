@@ -1,0 +1,161 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  // binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                String           @id
+  name              String
+  email             String
+  emailVerified     Boolean          @default(false)
+  image             String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @default(now()) @updatedAt
+  role              String?
+  banned            Boolean?         @default(false)
+  banReason         String?
+  banExpires        DateTime?
+  sede              String?
+  teaserCompletedAt DateTime?
+  teaserStartedAt   DateTime?
+  sessions          Session[]
+  accounts          Account[]
+  teaserAnswers     TeaserAnswer[]
+  officialAnswers   OfficialAnswer[]
+
+  @@unique([email])
+  @@index([sede])
+  @@index([teaserCompletedAt])
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  impersonatedBy String?
+
+  @@unique([token])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@map("verification")
+}
+
+model TeaserAnswer {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionId     Int
+  selectedAnswer Int
+  isCorrect      Boolean
+  attempts       Int      @default(1)
+  timeSpent      Int // seconds spent on the question
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([questionId])
+  @@map("teaser_answer")
+}
+
+model GameSession {
+  id                   String               @id @default(cuid())
+  name                 String
+  sessionDate          DateTime
+  status               GameSessionStatus    @default(WAITING)
+  currentQuestionIndex Int                  @default(-1) // -1 means not started, 0-9 for questions 1-10
+  totalQuestions       Int                  @default(10)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  startedAt            DateTime?
+  finishedAt           DateTime?
+  createdBy            String // Admin user ID
+  officialAnswers      OfficialAnswer[]
+  questionActivations  QuestionActivation[]
+  questionSet          String               @default("AM") // "AM" or "PM"
+
+  @@index([status])
+  @@map("game_session")
+}
+
+model OfficialAnswer {
+  id             String      @id @default(cuid())
+  sessionId      String
+  session        GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionId     Int
+  selectedAnswer Int
+  isCorrect      Boolean
+  timeSpent      Int
+  answeredAt     DateTime    @default(now())
+
+  @@unique([sessionId, userId, questionId])
+  @@index([sessionId])
+  @@index([userId])
+  @@index([questionId])
+  @@map("official_answer")
+}
+
+model QuestionActivation {
+  id            String      @id @default(cuid())
+  sessionId     String
+  session       GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId    Int
+  activatedAt   DateTime    @default(now())
+  deactivatedAt DateTime?
+  duration      Int         @default(60)
+
+  @@unique([sessionId, questionId])
+  @@index([sessionId])
+  @@map("question_activation")
+}
+
+enum GameSessionStatus {
+  WAITING // Before game starts
+  IN_PROGRESS // Game is running
+  REVIEW_4 // Reviewing stats after question 4
+  REVIEW_8 // Reviewing stats after question 8
+  FINISHED // All questions answered
+  RESULTS // Showing final results
+  RAFFLE // Running the raffle for winners
+  CANCELLED // Session cancelled by admin
+}
